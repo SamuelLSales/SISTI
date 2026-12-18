@@ -13,7 +13,7 @@ export type Demand = Task & {
   assignee_id: number | null; assignee_name: string | null; created_by_name: string | null
   source_message_id: number | null; source_is_private: number; source_meeting_id: number | null
 }
-export type Account = { id: number; name: string; email: string; birth_date?: string | null; active: number }
+export type Account = { id: number; name: string; email: string; role: 'admin' | 'corporate'; birth_date?: string | null; active: number }
 
 export function useCollection<T extends { id: number }>(path: string, refresh = false, refreshKey?: string, enabled = true) {
   const [items, setItems] = useState<T[]>([])
@@ -173,6 +173,12 @@ function NewAccountModal({ busy, error, onClose, onSubmit }: {
         <label className="form-label">Nome completo<input className="form-input" name="name" maxLength={120} placeholder="Ex.: Maria Oliveira" required readOnly={busy} /></label>
         <label className="form-label">Data de nascimento<input className="form-input" name="birth_date" type="date" max={todayKey()} required readOnly={busy} /></label>
         <label className="form-label">E-mail<input className="form-input" name="email" type="email" maxLength={254} placeholder="nome@empresa.com" required readOnly={busy} /></label>
+        <label className="form-label">Tipo de acesso
+          <select className="form-input" name="role" defaultValue="corporate" disabled={busy}>
+            <option value="corporate">Usuário corporativo</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </label>
         <label className="form-label">Senha inicial
           <div className="field">
             <input name="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" maxLength={128} placeholder="Senha inicial" required readOnly={busy} />
@@ -192,7 +198,7 @@ function NewAccountModal({ busy, error, onClose, onSubmit }: {
   )
 }
 
-export function TeamSection({ directory }: { directory: Person[] }) {
+export function TeamSection({ directory, currentUserId }: { directory: Person[]; currentUserId: number }) {
   const { items, loading, busy, error, save } = useCollection<Account>('users')
   const [creating, setCreating] = useState(false)
   const [modalError, setModalError] = useState('')
@@ -208,7 +214,7 @@ export function TeamSection({ directory }: { directory: Person[] }) {
   return (
     <>
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted">Gerencie os colaboradores com acesso ao sistema.</p>
+        <p className="text-sm text-muted">Gerencie os colaboradores e permissões de acesso ao sistema.</p>
         <button type="button" className="primary-button inline-flex items-center gap-2" disabled={loading} onClick={() => { setModalError(''); setCreating(true) }}>
           <UserPlus size={17} aria-hidden="true" /> Adicionar usuário
         </button>
@@ -223,25 +229,46 @@ export function TeamSection({ directory }: { directory: Person[] }) {
       )}
       {error && !creating && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
       {loading && <p role="status" className="mt-6 text-muted">Carregando…</p>}
-      {!loading && !error && !items.length && <p className="mt-6 text-muted">Nenhum usuário corporativo cadastrado.</p>}
+      {!loading && !error && !items.length && <p className="mt-6 text-muted">Nenhum usuário cadastrado.</p>}
       <ul className="mt-6 grid gap-3">
-        {items.map(account => (
-          <li className="admin-card flex flex-wrap items-center justify-between gap-3" key={account.id}>
-            <div className="flex min-w-0 items-center gap-3">
-              <ProfileAvatar user={{ ...account, avatar_version: account.active ? photos.get(account.id) ?? null : null }} />
-              <div className="min-w-0 wrap-anywhere">
-                <p className="font-semibold">{account.name}</p>
-                <p className="text-sm text-muted">
-                  {account.email}
-                  {account.birth_date && <> · Nasc. {account.birth_date.split('-').reverse().join('/')}</>}
-                  {' · '}
-                  {account.active ? 'Conta ativa' : 'Conta desativada'}
-                </p>
+        {items.map(account => {
+          const isSelf = account.id === currentUserId
+          const roleLabel = account.role === 'admin' ? 'Administrador' : 'Usuário corporativo'
+          return (
+            <li className="admin-card flex flex-wrap items-center justify-between gap-3" key={account.id}>
+              <div className="flex min-w-0 items-center gap-3">
+                <ProfileAvatar user={{ ...account, avatar_version: account.active ? photos.get(account.id) ?? null : null }} />
+                <div className="min-w-0 wrap-anywhere">
+                  <p className="font-semibold">{account.name}{isSelf ? ' (você)' : ''}</p>
+                  <p className="text-sm text-muted">
+                    {account.email}
+                    {' · '}{roleLabel}
+                    {account.birth_date && <> · Nasc. {account.birth_date.split('-').reverse().join('/')}</>}
+                    {' · '}
+                    {account.active ? 'Conta ativa' : 'Conta desativada'}
+                  </p>
+                </div>
               </div>
-            </div>
-            <button type="button" className="secondary-button" disabled={busy} onClick={() => void save({ active: !account.active }, account.id)}>{account.active ? 'Desativar' : 'Reativar'}</button>
-          </li>
-        ))}
+              {!isSelf && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <select
+                    className="form-input"
+                    aria-label={`Tipo de acesso de ${account.name}`}
+                    value={account.role}
+                    disabled={busy}
+                    onChange={event => void save({ role: event.target.value }, account.id)}
+                  >
+                    <option value="corporate">Usuário corporativo</option>
+                    <option value="admin">Administrador</option>
+                  </select>
+                  <button type="button" className="secondary-button" disabled={busy} onClick={() => void save({ active: !account.active }, account.id)}>
+                    {account.active ? 'Desativar' : 'Reativar'}
+                  </button>
+                </div>
+              )}
+            </li>
+          )
+        })}
       </ul>
     </>
   )

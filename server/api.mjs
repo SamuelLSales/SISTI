@@ -489,7 +489,7 @@ function createHandler(db) {
       if (user.role !== 'admin') throw new RequestError(403, 'Somente o Admin pode gerenciar a equipe.')
       if (method === 'GET') {
         // Negative IDs are anonymous references retained for historical records.
-        return send(response, 200, db.prepare("SELECT id, name, email, birth_date, active FROM users WHERE role = 'corporate' AND id > 0 ORDER BY name, id").all())
+        return send(response, 200, db.prepare('SELECT id, name, email, role, birth_date, active FROM users WHERE id > 0 ORDER BY name, id').all())
       }
 
       const data = await readBody(request)
@@ -499,24 +499,37 @@ function createHandler(db) {
       const todayIso = new Date(now).toISOString().slice(0, 10)
       const email = field(data, 'email').toLowerCase()
       const password = typeof data.password === 'string' ? data.password : ''
+      const role = data.role === undefined || data.role === '' ? 'corporate' : field(data, 'role')
+      if (role !== 'admin' && role !== 'corporate') {
+        throw new RequestError(400, 'Tipo de acesso inválido.')
+      }
       if (!name || name.length > 120 || !parsedBirthDate || birthDate > todayIso || email.length > 254 || !emailPattern.test(email) || !password || password.length > 128 || !password.trim()) {
         throw new RequestError(400, 'Informe nome completo, data de nascimento válida, e-mail válido e senha.')
       }
-      const result = db.prepare("INSERT OR IGNORE INTO users (name, email, password, role, birth_date, must_change_password) VALUES (?, ?, ?, 'corporate', ?, 1)")
-        .run(name, email, passwordHash(password), birthDate)
+      const result = db.prepare('INSERT OR IGNORE INTO users (name, email, password, role, birth_date, must_change_password) VALUES (?, ?, ?, ?, ?, 1)')
+        .run(name, email, passwordHash(password), role, birthDate)
       if (!result.changes) throw new RequestError(409, 'Já existe uma conta com esse e-mail.')
-      return send(response, 201, { id: Number(result.lastInsertRowid), name, email, birth_date: birthDate, active: 1 })
+      return send(response, 201, { id: Number(result.lastInsertRowid), name, email, role, birth_date: birthDate, active: 1 })
     }
 
     const accountRoute = /^\/api\/users\/(\d+)$/.exec(route)
     if (accountRoute && method === 'PATCH') {
       if (user.role !== 'admin') throw new RequestError(403, 'Somente o Admin pode gerenciar a equipe.')
-      const { active } = await readBody(request)
-      if (typeof active !== 'boolean') throw new RequestError(400, 'Situação da conta inválida.')
       const id = Number(accountRoute[1])
-      const result = db.prepare("UPDATE users SET active = ? WHERE id = ? AND role = 'corporate' RETURNING id, name, email, birth_date, active").get(Number(active), id)
-      if (!result) throw new RequestError(404, 'Conta não encontrada.')
-      if (!active) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id)
+      if (id === user.id) throw new RequestError(400, 'Você não pode alterar a permissão ou desativar a própria conta.')
+      const data = await readBody(request)
+      const hasActive = Object.hasOwn(data, 'active')
+      const hasRole = Object.hasOwn(data, 'role')
+      if (!hasActive && !hasRole) throw new RequestError(400, 'Informe o campo a atualizar.')
+      if (hasActive && typeof data.active !== 'boolean') throw new RequestError(400, 'Situação da conta inválida.')
+      if (hasRole && data.role !== 'admin' && data.role !== 'corporate') throw new RequestError(400, 'Tipo de acesso inválido.')
+      const current = db.prepare('SELECT id, active, role FROM users WHERE id = ? AND id > 0').get(id)
+      if (!current) throw new RequestError(404, 'Conta não encontrada.')
+      const nextActive = hasActive ? Number(data.active) : current.active
+      const nextRole = hasRole ? data.role : current.role
+      const result = db.prepare('UPDATE users SET active = ?, role = ? WHERE id = ? RETURNING id, name, email, role, birth_date, active')
+        .get(nextActive, nextRole, id)
+      if (!nextActive) db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id)
       return send(response, 200, result)
     }
 

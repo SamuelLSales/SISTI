@@ -301,7 +301,7 @@ function Workspace({ user, onLogout, onPhotoChange, onPasswordReady }: { user: U
             <>
               <h1 className="text-4xl font-bold tracking-tight">{section.label}</h1>
               {section.id === 'tarefas-pessoais' && <PersonalTasksSection taskId={itemId} clearItemLink={() => replaceRoute('#tarefas-pessoais')} />}
-              {section.id === 'equipe' && <TeamSection directory={activity.directory} />}
+              {section.id === 'equipe' && <TeamSection directory={activity.directory} currentUserId={user.id} />}
             </>
           )}
         </main>

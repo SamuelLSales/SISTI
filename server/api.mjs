@@ -453,10 +453,6 @@ function createHandler(db) {
 
     if (route === '/api/me/password' && method === 'POST') {
       const data = await readBody(request)
-      if (data.keep_current === true && user.must_change_password) {
-        db.prepare('UPDATE users SET must_change_password = 0 WHERE id = ?').run(user.id)
-        return send(response, 200, { must_change_password: false })
-      }
       const stored = db.prepare('SELECT password FROM users WHERE id = ?').get(user.id)?.password ?? dummyPassword
       if (!user.must_change_password) {
         const current = typeof data.current_password === 'string' ? data.current_password : ''
@@ -513,6 +509,31 @@ function createHandler(db) {
     }
 
     const accountRoute = /^\/api\/users\/(\d+)$/.exec(route)
+    if (accountRoute && method === 'DELETE') {
+      if (user.role !== 'admin') throw new RequestError(403, 'Somente o Admin pode gerenciar a equipe.')
+      const id = Number(accountRoute[1])
+      if (id === user.id) throw new RequestError(400, 'Você não pode excluir a própria conta.')
+      transaction(db, () => {
+        const existing = db.prepare('SELECT id FROM users WHERE id = ? AND id > 0').get(id)
+        if (!existing) throw new RequestError(404, 'Conta não encontrada.')
+        db.prepare('DELETE FROM message_reactions WHERE user_id = ? OR message_id IN (SELECT id FROM messages WHERE sender_id = ? OR recipient_id = ?)').run(id, id, id)
+        db.prepare('DELETE FROM alerts WHERE user_id = ? OR meeting_id IN (SELECT id FROM meetings WHERE organizer_id = ?) OR demand_id IN (SELECT id FROM tasks WHERE owner_id = ?)').run(id, id, id)
+        db.prepare('DELETE FROM demand_activity WHERE actor_id = ? OR demand_id IN (SELECT id FROM tasks WHERE owner_id = ?)').run(id, id)
+        db.prepare('UPDATE tasks SET assignee_id = NULL WHERE assignee_id = ?').run(id)
+        db.prepare('UPDATE tasks SET created_by = NULL WHERE created_by = ?').run(id)
+        db.prepare('UPDATE tasks SET source_message_id = NULL WHERE source_message_id IN (SELECT id FROM messages WHERE sender_id = ? OR recipient_id = ?)').run(id, id)
+        db.prepare('UPDATE tasks SET source_note_id = NULL WHERE source_note_id IN (SELECT id FROM meeting_notes WHERE author_id = ? OR meeting_id IN (SELECT id FROM meetings WHERE organizer_id = ?))').run(id, id)
+        db.prepare('DELETE FROM tasks WHERE owner_id = ?').run(id)
+        db.prepare('DELETE FROM meeting_notes WHERE author_id = ? OR meeting_id IN (SELECT id FROM meetings WHERE organizer_id = ?)').run(id, id)
+        db.prepare('DELETE FROM meeting_members WHERE user_id = ? OR meeting_id IN (SELECT id FROM meetings WHERE organizer_id = ?)').run(id, id)
+        db.prepare('DELETE FROM meetings WHERE organizer_id = ?').run(id)
+        db.prepare('DELETE FROM messages WHERE sender_id = ? OR recipient_id = ?').run(id, id)
+        db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id)
+        db.prepare('DELETE FROM user_avatars WHERE user_id = ?').run(id)
+        db.prepare('DELETE FROM users WHERE id = ?').run(id)
+      })
+      return send(response, 200, { id })
+    }
     if (accountRoute && method === 'PATCH') {
       if (user.role !== 'admin') throw new RequestError(403, 'Somente o Admin pode gerenciar a equipe.')
       const id = Number(accountRoute[1])

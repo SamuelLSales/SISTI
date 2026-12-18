@@ -141,26 +141,13 @@ function FirstAccessPasswordModal({ user, onComplete }: { user: User; onComplete
     }
   }
 
-  async function keepCurrent() {
-    setBusy(true)
-    setError('')
-    try {
-      await api('me/password', 'POST', { keep_current: true })
-      onComplete()
-    } catch (error) {
-      setError((error as Error).message)
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <dialog ref={ref} className="agenda-dialog" aria-labelledby="first-access-title" onCancel={event => event.preventDefault()}>
       <header className="agenda-dialog-header">
         <h2 id="first-access-title" className="text-xl font-bold">Primeiro acesso</h2>
       </header>
       <p className="mt-2 text-sm text-muted">
-        Olá, {firstName}! Você entrou com uma senha inicial. Se quiser, defina uma nova senha pessoal agora.
+        Olá, {firstName}! Para continuar no seu primeiro acesso, defina uma nova senha pessoal.
       </p>
       <form className="mt-5 grid gap-4" onSubmit={handleSubmit} onChange={() => error && setError('')} autoComplete="off">
         <label className="form-label">Nova senha
@@ -183,7 +170,6 @@ function FirstAccessPasswordModal({ user, onComplete }: { user: User; onComplete
         </label>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
         <div className="flex flex-wrap justify-end gap-2">
-          <button type="button" className="secondary-button" disabled={busy} onClick={() => void keepCurrent()}>Manter senha atual</button>
           <button type="submit" className="primary-button" disabled={busy}>{busy ? 'Salvando…' : 'Salvar nova senha'}</button>
         </div>
       </form>

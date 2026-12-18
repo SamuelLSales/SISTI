@@ -8,6 +8,7 @@ import { ProfileAvatar } from './ProfileSettings'
 import { useChatMessage } from './ChatMessageSource'
 import type { Message, MessageReaction, MessageSource } from './ChatMessageSource'
 import { features } from './features'
+import { notifyIncomingMessage, seedLastMessageId } from './notifications'
 
 type MessagePage = { messages: Message[]; more: boolean }
 
@@ -105,6 +106,18 @@ function Conversation({ room, user, anchor }: { room: Person | null; user: User;
         const path = anchorId === undefined ? endpoint : `${endpoint}?before=${anchorId + 1}`
         const result = await api<MessagePage>(path, 'GET', undefined, controller.signal)
         if (controller.signal.aborted) return
+        const latestIncoming = [...result.messages].reverse().find(message => message.sender_id !== user.id)
+        if (loaded.current && latestIncoming) {
+          notifyIncomingMessage({
+            id: latestIncoming.id,
+            sender_id: latestIncoming.sender_id,
+            sender_name: latestIncoming.sender_name,
+            body: latestIncoming.body,
+            is_direct: room !== null,
+          })
+        } else if (latestIncoming) {
+          seedLastMessageId(latestIncoming.id)
+        }
         merge(result.messages)
         if (!loaded.current) setMore(result.more)
         loaded.current = true

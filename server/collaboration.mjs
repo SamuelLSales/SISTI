@@ -184,6 +184,11 @@ function prepareAlerts(db) {
           OR (alerts.demand_kind = 'overdue' AND tasks.due_date < ?))
       ))
     ORDER BY alerts.id DESC LIMIT 30`)
+  const latestIncomingMessage = db.prepare(`SELECT messages.id, messages.sender_id, users.name AS sender_name, messages.body,
+    (messages.recipient_id IS NOT NULL) AS is_direct
+    FROM messages JOIN users ON users.id = messages.sender_id
+    WHERE messages.sender_id <> ? AND (messages.recipient_id IS NULL OR messages.recipient_id = ?)
+    ORDER BY messages.id DESC LIMIT 1`)
   return (userId, now) => {
     const today = demandDay.format(now)
     const limit = new Date(`${today}T00:00:00Z`)
@@ -191,7 +196,12 @@ function prepareAlerts(db) {
     const through = limit.toISOString().slice(0, 10)
     addReminders.run({ viewer: userId }, today, today, userId, through)
     const rows = list.all({ viewer: userId }, userId, today, through, today)
-    return { count: rows[0]?.unread_count ?? 0, items: rows.map(({ unread_count, ...item }) => item) }
+    const latest = latestIncomingMessage.get(userId, userId)
+    return {
+      count: rows[0]?.unread_count ?? 0,
+      items: rows.map(({ unread_count, ...item }) => item),
+      latest_message: latest ? { ...latest, is_direct: Boolean(latest.is_direct) } : null,
+    }
   }
 }
 

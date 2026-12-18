@@ -4,26 +4,40 @@ import { api } from './api'
 import type { Person } from './api'
 import { formatDate } from './calendar'
 import { features } from './features'
+import { initNotifications, notifyIncomingMessage, seedLastMessageId } from './notifications'
+import type { IncomingChatMessage } from './notifications'
 
 type Alerts = { count: number; items: {
   id: number; text: string; read: number; demand_id: number | null; demand_due_date: string | null
   meeting_format: 'online' | 'presencial' | null; meeting_location: string | null; meeting_url: string | null
-}[] }
+}[]; latest_message?: IncomingChatMessage | null }
 
 export function useWorkspaceActivity() {
   const [directory, setDirectory] = useState<Person[]>([])
   const [alerts, setAlerts] = useState<Alerts>({ count: 0, items: [] })
   const alertsRevision = useRef(0)
+  const seededMessages = useRef(false)
 
   const loadAlerts = useCallback(async (signal?: AbortSignal) => {
     const revision = ++alertsRevision.current
     const result = await api<Alerts>('alerts', 'GET', undefined, signal)
-    if (!signal?.aborted && revision === alertsRevision.current) setAlerts(result)
+    if (!signal?.aborted && revision === alertsRevision.current) {
+      setAlerts(result)
+      const latest = result.latest_message
+      if (!seededMessages.current) {
+        seededMessages.current = true
+        seedLastMessageId(latest?.id)
+      } else if (latest) {
+        notifyIncomingMessage(latest)
+      }
+    }
   }, [])
 
   useEffect(() => {
+    initNotifications()
     const abort = new AbortController()
     let pending = false
+    let pendingAlerts = false
     async function refresh() {
       if (pending || document.hidden) return
       pending = true
@@ -38,11 +52,27 @@ export function useWorkspaceActivity() {
         // A próxima consulta retoma a presença após uma desconexão transitória.
       } finally { pending = false }
     }
+    async function checkMessages() {
+      if (pendingAlerts) return
+      pendingAlerts = true
+      try {
+        await loadAlerts(abort.signal)
+      } catch {
+        // Ignora erro transitório no polling de notificações.
+      } finally { pendingAlerts = false }
+    }
     void refresh()
     const timer = window.setInterval(refresh, 15_000)
+    const messageTimer = window.setInterval(checkMessages, 5_000)
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
-    return () => { abort.abort(); window.clearInterval(timer); document.removeEventListener('visibilitychange', refresh); window.removeEventListener('focus', refresh) }
+    return () => {
+      abort.abort()
+      window.clearInterval(timer)
+      window.clearInterval(messageTimer)
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
   }, [loadAlerts])
 
   async function markAlertsRead(id?: number) {

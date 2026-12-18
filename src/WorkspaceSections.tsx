@@ -1,4 +1,4 @@
-import { Eye, EyeOff, UserPlus, X } from 'lucide-react'
+import { Eye, EyeOff, Trash2, UserPlus, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { api } from './api'
@@ -198,9 +198,40 @@ function NewAccountModal({ busy, error, onClose, onSubmit }: {
   )
 }
 
+function DeleteAccountModal({ account, busy, onClose, onConfirm }: {
+  account: Account; busy: boolean; onClose: () => void; onConfirm: () => Promise<void>
+}) {
+  const ref = useRef<HTMLDialogElement>(null)
+
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+
+  return (
+    <dialog ref={ref} className="agenda-dialog delete-task-dialog" aria-labelledby="delete-account-title" onCancel={event => { event.preventDefault(); if (!busy) onClose() }}>
+      <header className="agenda-dialog-header">
+        <h2 id="delete-account-title" className="text-lg font-bold">Excluir conta</h2>
+        <button type="button" className="secondary-button shrink-0" aria-label="Fechar" disabled={busy} onClick={onClose}><X size={18} aria-hidden="true" /></button>
+      </header>
+      <p className="mt-4 text-sm text-muted">
+        Tem certeza que deseja excluir permanentemente a conta de <strong className="text-ink">{account.name}</strong> ({account.email})? Esta ação não pode ser desfeita.
+      </p>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <button type="button" className="secondary-button" disabled={busy} onClick={onClose}>Cancelar</button>
+        <button type="button" className="secondary-button text-danger" disabled={busy} onClick={() => void onConfirm()}>
+          {busy ? 'Excluindo…' : 'Excluir conta'}
+        </button>
+      </div>
+    </dialog>
+  )
+}
+
 export function TeamSection({ directory, currentUserId }: { directory: Person[]; currentUserId: number }) {
   const { items, loading, busy, error, save } = useCollection<Account>('users')
   const [creating, setCreating] = useState(false)
+  const [deleting, setDeleting] = useState<Account | null>(null)
   const [modalError, setModalError] = useState('')
   const photos = new Map(directory.map(person => [person.id, person.avatar_version]))
 
@@ -209,6 +240,11 @@ export function TeamSection({ directory, currentUserId }: { directory: Person[];
     const saved = await save(data)
     if (!saved) setModalError('Verifique os dados informados.')
     return Boolean(saved)
+  }
+
+  async function confirmDelete() {
+    if (!deleting) return
+    if (await save(undefined, deleting.id, 'DELETE')) setDeleting(null)
   }
 
   return (
@@ -225,6 +261,14 @@ export function TeamSection({ directory, currentUserId }: { directory: Person[];
           error={error || modalError}
           onClose={() => { setCreating(false); setModalError('') }}
           onSubmit={createAccount}
+        />
+      )}
+      {deleting && (
+        <DeleteAccountModal
+          account={deleting}
+          busy={busy}
+          onClose={() => setDeleting(null)}
+          onConfirm={confirmDelete}
         />
       )}
       {error && !creating && <p role="alert" className="mt-4 text-sm text-danger">{error}</p>}
@@ -263,6 +307,9 @@ export function TeamSection({ directory, currentUserId }: { directory: Person[];
                   </select>
                   <button type="button" className="secondary-button" disabled={busy} onClick={() => void save({ active: !account.active }, account.id)}>
                     {account.active ? 'Desativar' : 'Reativar'}
+                  </button>
+                  <button type="button" className="delete-task-button" disabled={busy} aria-label={`Excluir ${account.name}`} onClick={() => setDeleting(account)}>
+                    <Trash2 size={15} aria-hidden="true" /> Excluir
                   </button>
                 </div>
               )}

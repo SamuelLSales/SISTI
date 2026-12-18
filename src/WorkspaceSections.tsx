@@ -175,7 +175,7 @@ function NewAccountModal({ busy, error, onClose, onSubmit }: {
         <label className="form-label">E-mail<input className="form-input" name="email" type="email" maxLength={254} placeholder="nome@empresa.com" required readOnly={busy} /></label>
         <label className="form-label">Senha inicial
           <div className="field">
-            <input name="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128} placeholder="Mínimo 8 caracteres" required readOnly={busy} />
+            <input name="password" type={showPassword ? 'text' : 'password'} autoComplete="new-password" maxLength={128} placeholder="Senha inicial" required readOnly={busy} />
             <button type="button" className="visibility-button" onClick={() => setShowPassword(visible => !visible)} aria-label={showPassword ? 'Ocultar senha' : 'Mostrar senha'}>
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>

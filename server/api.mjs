@@ -111,11 +111,11 @@ function openDatabase() {
     const adminEmail = (process.env.GEST_ADMIN_EMAIL ?? '').trim().toLowerCase()
     const adminName = (process.env.GEST_ADMIN_NAME ?? 'Administrador').trim().slice(0, 120) || 'Administrador'
     const adminPassword = process.env.GEST_ADMIN_PASSWORD ?? ''
-    if (emailPattern.test(adminEmail) && adminPassword.length >= 8 && adminPassword.length <= 128 && adminPassword.trim()) {
+    if (emailPattern.test(adminEmail) && adminPassword.length > 0 && adminPassword.length <= 128 && adminPassword.trim()) {
       db.prepare("INSERT OR IGNORE INTO users (name, email, password, role) VALUES (?, ?, ?, 'admin')")
         .run(adminName, adminEmail, passwordHash(adminPassword))
     } else {
-      console.warn('[sisti] Nenhum administrador cadastrado. Defina GEST_ADMIN_EMAIL e GEST_ADMIN_PASSWORD (mín. 8 caracteres) no arquivo .env para criar a conta inicial.')
+      console.warn('[sisti] Nenhum administrador cadastrado. Defina GEST_ADMIN_EMAIL e GEST_ADMIN_PASSWORD no arquivo .env para criar a conta inicial.')
     }
   }
   initializeCollaboration(db)
@@ -465,8 +465,8 @@ function createHandler(db) {
         }
       }
       const nextPassword = typeof data.new_password === 'string' ? data.new_password : ''
-      if (nextPassword.length < 8 || nextPassword.length > 128 || !nextPassword.trim()) {
-        throw new RequestError(400, 'Informe uma nova senha de 8 a 128 caracteres.')
+      if (!nextPassword || nextPassword.length > 128 || !nextPassword.trim()) {
+        throw new RequestError(400, 'Informe uma nova senha válida.')
       }
       if (timingSafeEqual(Buffer.from(stored), Buffer.from(passwordHash(nextPassword, stored.split(':')[0])))) {
         throw new RequestError(400, 'A nova senha deve ser diferente da senha atual.')
@@ -499,8 +499,8 @@ function createHandler(db) {
       const todayIso = new Date(now).toISOString().slice(0, 10)
       const email = field(data, 'email').toLowerCase()
       const password = typeof data.password === 'string' ? data.password : ''
-      if (!name || name.length > 120 || !parsedBirthDate || birthDate > todayIso || email.length > 254 || !emailPattern.test(email) || password.length < 8 || password.length > 128 || !password.trim()) {
-        throw new RequestError(400, 'Informe nome completo, data de nascimento válida, e-mail válido e senha de 8 a 128 caracteres.')
+      if (!name || name.length > 120 || !parsedBirthDate || birthDate > todayIso || email.length > 254 || !emailPattern.test(email) || !password || password.length > 128 || !password.trim()) {
+        throw new RequestError(400, 'Informe nome completo, data de nascimento válida, e-mail válido e senha.')
       }
       const result = db.prepare("INSERT OR IGNORE INTO users (name, email, password, role, birth_date, must_change_password) VALUES (?, ?, ?, 'corporate', ?, 1)")
         .run(name, email, passwordHash(password), birthDate)

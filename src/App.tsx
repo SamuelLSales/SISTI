@@ -166,7 +166,7 @@ function FirstAccessPasswordModal({ user, onComplete }: { user: User; onComplete
         <label className="form-label">Nova senha
           <div className="field">
             <LockKeyhole size={17} aria-hidden="true" />
-            <input name="new_password" type={showNew ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128} placeholder="Mínimo 8 caracteres" required readOnly={busy} />
+            <input name="new_password" type={showNew ? 'text' : 'password'} autoComplete="new-password" maxLength={128} placeholder="Digite sua nova senha" required readOnly={busy} />
             <button type="button" className="visibility-button" onClick={() => setShowNew(visible => !visible)} aria-label={showNew ? 'Ocultar senha' : 'Mostrar senha'}>
               {showNew ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -175,7 +175,7 @@ function FirstAccessPasswordModal({ user, onComplete }: { user: User; onComplete
         <label className="form-label">Confirmar nova senha
           <div className="field">
             <LockKeyhole size={17} aria-hidden="true" />
-            <input name="confirm_password" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" minLength={8} maxLength={128} placeholder="Repita a nova senha" required readOnly={busy} />
+            <input name="confirm_password" type={showConfirm ? 'text' : 'password'} autoComplete="new-password" maxLength={128} placeholder="Repita a nova senha" required readOnly={busy} />
             <button type="button" className="visibility-button" onClick={() => setShowConfirm(visible => !visible)} aria-label={showConfirm ? 'Ocultar senha' : 'Mostrar senha'}>
               {showConfirm ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>

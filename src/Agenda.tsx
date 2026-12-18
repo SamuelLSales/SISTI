@@ -10,7 +10,6 @@ import { ChatMessageLink } from './ChatMessageSource'
 import MeetingOutcomes, { MeetingSourceLink } from './MeetingOutcomes'
 import { useCollection } from './WorkspaceSections'
 import type { Demand, Task } from './WorkspaceSections'
-import { features } from './features'
 
 export type Attendance = 'pending' | 'confirmed' | 'declined'
 export type Meeting = {
@@ -35,11 +34,7 @@ function entryDay(entry: Entry) {
 }
 
 function availableKinds(user: User) {
-  return kinds.filter(option => {
-    if (option.value === 'personal') return features.personalTasks
-    if (option.value === 'demands') return features.demands && user.role === 'admin'
-    return true
-  })
+  return kinds.filter(option => option.value !== 'demands' || user.role === 'admin')
 }
 
 function AgendaMenu({ filters = false, children }: { filters?: boolean; children: (close: () => void) => ReactNode }) {
@@ -75,7 +70,7 @@ function CalendarEditor({ editor, user, directory, busy, error, close, save, can
   remove: (kind: 'personal' | 'demands', id: number) => Promise<void>;
 }) {
   const entry = editor.entry
-  const [kind, setKind] = useState<Kind>(entry?.kind ?? editor.kind ?? (editor.time || !features.personalTasks ? 'meetings' : 'personal'))
+  const [kind, setKind] = useState<Kind>(entry?.kind ?? editor.kind ?? (editor.time ? 'meetings' : 'personal'))
   const [confirmCancel, setConfirmCancel] = useState(false)
   const [showOutcomes, setShowOutcomes] = useState(false)
   const ref = useRef<HTMLDialogElement>(null)
@@ -123,7 +118,7 @@ function CalendarEditor({ editor, user, directory, busy, error, close, save, can
       <div hidden={showOutcomes}>
       {canEdit ? (
         <form className="mt-5 grid gap-4" onSubmit={submit}>
-          {!entry && availableKinds(user).length > 1 && <div className="agenda-kind-picker" role="group" aria-label="Tipo de item">
+          {!entry && <div className="agenda-kind-picker" role="group" aria-label="Tipo de item">
             {availableKinds(user).map(({ value, label }) => <button type="button" key={value} aria-pressed={kind === value} onClick={() => setKind(value)}>{label}</button>)}
           </div>}
           <label className="form-label">Título<input name="title" className="form-input" maxLength={160} defaultValue={entry?.data.title} required /></label>
@@ -198,9 +193,8 @@ export default function Agenda({ calendarSlot, user, directory, meetingId, clear
   const [showUndated, setShowUndated] = useState(false)
   const [localEditor, setEditor] = useState<Editor | null>(null)
   const [feedback, setFeedback] = useState('')
-  const hasTasks = features.personalTasks || features.demands
-  const personal = useCollection<Task>('personal', true, undefined, features.personalTasks)
-  const demands = useCollection<Demand>('demands', true, undefined, features.demands)
+  const personal = useCollection<Task>('personal', true)
+  const demands = useCollection<Demand>('demands', true)
   const meetings = useCollection<Meeting>('meetings', true)
   const linkedMeeting = meetings.items.find(meeting => meeting.id === meetingId)
   const editingMeeting = localEditor?.entry?.kind === 'meetings'
@@ -218,8 +212,8 @@ export default function Agenda({ calendarSlot, user, directory, meetingId, clear
   const holidayMap = useMemo(() => ({ ...holidays(year - 1), ...holidays(year), ...holidays(year + 1) }), [year])
   const visibleDemands = demands.items.filter(task => team ? person === 'all' || String(task.assignee_id) === person : task.assignee_id === user.id)
   const entries: Entry[] = [
-    ...(features.personalTasks && !team ? personal.items.map(data => ({ kind: 'personal' as const, data })) : []),
-    ...(features.demands ? visibleDemands.map(data => ({ kind: 'demands' as const, data })) : []),
+    ...(!team ? personal.items.map(data => ({ kind: 'personal' as const, data })) : []),
+    ...visibleDemands.map(data => ({ kind: 'demands' as const, data })),
     ...(!team ? meetings.items.map(data => ({ kind: 'meetings' as const, data })) : []),
   ].filter(entry => showDone || entry.kind === 'meetings' || entry.data.status !== 'concluída')
   const dates = new Map<string, Entry[]>()
@@ -330,11 +324,7 @@ export default function Agenda({ calendarSlot, user, directory, meetingId, clear
     </>, calendarSlot)}
     <header className="agenda-toolbar">
       <div className="agenda-period-controls">
-        {availableKinds(user).length > 1 ? (
-          <AgendaMenu>{close => availableKinds(user).map(({ value, label, icon: Icon }) => <button type="button" key={value} onClick={() => { close(); setEditor({ kind: value }) }}><Icon size={18} aria-hidden="true" />{label}</button>)}</AgendaMenu>
-        ) : (
-          <button type="button" className="agenda-create-trigger agenda-create-menu" aria-label="Agendar reunião" onClick={() => setEditor({ kind: 'meetings' })}><Plus size={21} /><span>Criar</span></button>
-        )}
+        <AgendaMenu>{close => availableKinds(user).map(({ value, label, icon: Icon }) => <button type="button" key={value} onClick={() => { close(); setEditor({ kind: value }) }}><Icon size={18} aria-hidden="true" />{label}</button>)}</AgendaMenu>
         <button className="secondary-button" onClick={() => setCursor(today)}>Hoje</button>
         <button className="agenda-icon-button" aria-label="Período anterior" onClick={() => navigate(-1)}><ChevronLeft size={19} /></button>
         <button className="agenda-icon-button" aria-label="Próximo período" onClick={() => navigate(1)}><ChevronRight size={19} /></button>
@@ -343,23 +333,23 @@ export default function Agenda({ calendarSlot, user, directory, meetingId, clear
       <div className="agenda-actions">
         <select className="form-input" aria-label="Visualização da agenda" value={view} onChange={event => setView(event.target.value as View)}>{(['Dia', 'Semana', 'Mês', 'Ano'] as const).map(value => <option key={value}>{value}</option>)}</select>
         <AgendaMenu filters>{() => <>
-        {user.role === 'admin' && features.demands && <><select className="form-input" aria-label="Escopo da agenda" value={team ? 'team' : 'mine'} onChange={event => setTeam(event.target.value === 'team')}><option value="mine">Minha agenda</option><option value="team">Demandas da equipe</option></select>
+        {user.role === 'admin' && <><select className="form-input" aria-label="Escopo da agenda" value={team ? 'team' : 'mine'} onChange={event => setTeam(event.target.value === 'team')}><option value="mine">Minha agenda</option><option value="team">Demandas da equipe</option></select>
           {team && <select className="form-input" aria-label="Responsável" value={person} onChange={event => setPerson(event.target.value)}><option value="all">Toda a equipe</option><option value="null">Sem responsável</option>{directory.filter(member => member.role === 'corporate').map(member => <option key={member.id} value={member.id}>{member.name}</option>)}</select>}</>}
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={showHolidays} onChange={event => setShowHolidays(event.target.checked)} /> Feriados</label>
-        {hasTasks && <label className="flex items-center gap-1.5"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)} /> Concluídas</label>}
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={showDone} onChange={event => setShowDone(event.target.checked)} /> Concluídas</label>
         </>}</AgendaMenu>
-        {hasTasks && <button className="agenda-undated-toggle" type="button" aria-expanded={showUndated} aria-label="Sem prazo" aria-controls="agenda-undated" onClick={() => setShowUndated(open => !open)}><CalendarDays size={16} aria-hidden="true" /> <span>Sem prazo</span> <span className="agenda-undated-count">{undated.length}</span></button>}
+        <button className="agenda-undated-toggle" type="button" aria-expanded={showUndated} aria-label="Sem prazo" aria-controls="agenda-undated" onClick={() => setShowUndated(open => !open)}><CalendarDays size={16} aria-hidden="true" /> <span>Sem prazo</span> <span className="agenda-undated-count">{undated.length}</span></button>
       </div>
     </header>
     <p className="sr-only" role="status">{feedback}</p>
     {loading && <p className="agenda-feedback text-muted" role="status">Carregando itens…</p>}
     {error && !editor && <p className="agenda-feedback text-danger" role="alert">{error}</p>}
     {meetingId !== null && !meetings.loading && !meetings.error && !linkedMeeting && <p className="agenda-feedback text-muted" role="status">Reunião não encontrada.</p>}
-    <div className="agenda-content" data-undated={hasTasks && showUndated}>
-      {hasTasks && <aside id="agenda-undated" className="agenda-undated" aria-labelledby="agenda-undated-title" hidden={!showUndated}>
+    <div className="agenda-content" data-undated={showUndated}>
+      <aside id="agenda-undated" className="agenda-undated" aria-labelledby="agenda-undated-title" hidden={!showUndated}>
         <h3 id="agenda-undated-title" className="font-semibold">Sem prazo</h3>
         {undated.length ? undated.map(chip) : <p className="text-sm text-muted">Nenhuma tarefa sem prazo.</p>}
-      </aside>}
+      </aside>
       <div className="agenda-calendar" role="region" aria-label={`Calendário ${view.toLowerCase()}`} tabIndex={0}>
         {view === 'Mês' && month(cursor, false)}
         {view === 'Ano' && <div className="agenda-year">{Array.from({ length: 12 }, (_, index) => {
